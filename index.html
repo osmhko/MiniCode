@@ -7,9 +7,10 @@
 #palette{display:none}#palette span{padding:5px 9px}
 @media(max-width:580px){header{height:auto;flex-wrap:wrap;padding-block:10px;row-gap:3px}header .row{flex-wrap:wrap}header .credit{margin-left:auto}}
 .credit{display:block;text-align:right;white-space:nowrap;font-size:12px;color:#68767d;letter-spacing:.2px}
+#overlayHint{flex:1 1 140px;line-height:1.5}#openFile{margin-left:auto}@media(max-width:550px){#overlayHint{order:3;flex-basis:100%}}
 </style>
 <header><div class="row"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#087958"/><path d="M17 7v5m0 10v5M7 17h5m10 0h5M10 10l2 2m10 10 2 2m-14 0 2-2m10-10 2-2" stroke="white" stroke-width="3" stroke-linecap="round"/></svg><strong>MiniCode</strong>二维码与小程序码重绘</div><small class="credit">MiniCode v0.4　@;osmhko</small></header>
-<main><article><nav><div class="tabs" id="tabs"><button>原图</button><button class="on">重绘</button><button>叠加核对</button></div><button id="openFile">＋ 导入图片</button></nav>
+<main><article><nav><div class="tabs" id="tabs"><button>原图</button><button class="on">重绘</button><button>叠加核对</button></div><small id="overlayHint" hidden>红色为重绘图形，黑色为原图深色区域</small><button id="openFile">＋ 导入图片</button></nav>
 <div id="stage"><div id="empty"><svg width="60" height="60" viewBox="0 0 60 60" fill="none" stroke="#087958" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="50" height="50" rx="15" fill="#e7f6ef" stroke="none"/><path d="M30 38V17m-9 9 9-9 9 9M16 35v5q0 4 4 4h20q4 0 4-4v-5"/></svg><h2>拖入二维码或微信小程序码</h2><p>支持 PNG、JPG、WebP，或直接按 Ctrl / ⌘ + V 粘贴</p><button class="primary" id="choose">选择本地图片</button><br><br><small>请保留完整的三个定位图形，尽量裁去周围的文字。</small></div>
 <div id="view" hidden><canvas id="orig"></canvas><div id="out"></div></div></div>
 <footer><span id="info">滚轮缩放 · 拖动平移 · 双击复位</span><div id="zoom"><button id="minus">−</button><button id="fit">适应</button><button id="plus">＋</button></div></footer></article>
@@ -30,7 +31,7 @@
 <label><input type="checkbox" id="alpha"> 透明背景</label>
 <button class="wide primary" id="svgBtn" disabled>导出 SVG 矢量图</button>
 <button class="wide" id="pngBtn" disabled>导出高清 PNG</button>
-<div style="margin-top:11px"><small>仅重绘可见图形，不解码。印刷前请用微信试扫，并确认打开的页面正确。</small></div></section></aside></main>
+<div style="margin-top:11px"><small>仅重绘可见图形，不解码。<strong style="display:block;font-size:inherit;letter-spacing:normal;font-weight:700;color:#38464d">使用前请用微信试扫，并确认打开的页面正确。</strong></small></div></section></aside></main>
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
 <script>
 'use strict';
@@ -189,6 +190,7 @@ function vector(overlay=false){
 }
 function showStatus(msg,warn=true){$('msg').textContent=msg;$('msg').className=warn?'warn':'ok'}
 function draw(){
+ $('overlayHint').hidden=mode!==2;
  let selected=forced==='auto'?(model?(model.qr?'qr':'mini'):''):forced;
  for(const id of ['mini','qr']){
   $(id).disabled=!src;
@@ -211,11 +213,10 @@ function draw(){
  let {dots,bad,t}=model,notice=[];
  if(model.qr){
   let n=model.n;
-  showStatus('普通二维码 · '+n+' × '+n+' 格 · 四周留白 4 格。'+(bad?bad+' 格接近阈值，建议叠加核对。':'')+(mode===2?'红色为重绘结果。':'')+($('alpha').checked?'请保持浅色净空。':'')+'按原图采样，含标志的码请试扫。',!!bad);
+  showStatus('普通二维码 · '+n+' × '+n+' 格 · 四周留白 4 格。'+(bad?bad+' 格接近阈值，建议叠加核对。':'')+($('alpha').checked?'请保持浅色净空。':'')+'按原图采样，含标志的码请试扫。',!!bad);
   return
  }
  if(bad)notice.push(bad+' 处形状异常，请叠加核对');
- if(mode===2)notice.push('红色为重绘图形，黑色为原图深色区域');
  if($('alpha').checked)notice.push('请置于高对比度纯色背景上');
  showStatus('3 个定位环 · '+dots.length+' 个码点及线段 · 阈值 '+t+'。'+notice.join('。'),!!bad)
  }
