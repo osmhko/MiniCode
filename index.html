@@ -1,0 +1,287 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MiniCode v0.4 · 二维码与小程序码重绘</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#212b31;background:#f3f5f6;font:14px/1.6 "Microsoft YaHei",sans-serif}header,nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:68px;background:#fff;padding:0 4%;border-bottom:1px solid #dee4e6}strong{font-size:19px;letter-spacing:-.5px}small,footer,#info{color:#68767d;font-size:12px}b{font-size:15px}.green{color:#087958}main{display:grid;grid-template-columns:1fr 310px;gap:18px;margin:24px auto;width:94%;max-width:1450px}article,aside{background:white;border:1px solid #dce2e4;border-radius:15px;overflow:hidden;min-width:0}article{display:flex;flex-direction:column}nav,footer{padding:14px 17px;flex-wrap:wrap}button,select{font:inherit;color:inherit;border:1px solid #d6dfe2;border-radius:8px;background:white;padding:7px 13px;cursor:pointer}button:hover{border-color:#07946d}button:disabled{opacity:.4;cursor:default}.primary{background:#087958;color:white;border-color:#087958}.tabs{background:#eff2f4;padding:3px;border-radius:9px;display:flex}.tabs button{font-size:13px;padding:5px 12px;background:none;border:0}.tabs .on{background:white;box-shadow:0 1px 4px #10203021;color:#067853}#stage{background-color:#edf1f3;background-image:radial-gradient(#cad3d8 .9px,transparent 1px);background-size:16px 16px;position:relative;overflow:hidden;display:grid;place-items:center;flex:1;min-height:490px;touch-action:none}#stage.drag{outline:3px solid #087958;outline-offset:-4px}#empty{text-align:center;background:#ffffffed;border:1.5px dashed #aabac1;border-radius:18px;padding:55px 18px;width:min(78%,490px)}h2{margin:14px 0 4px;font-size:21px}p{margin:4px 0 18px;color:#627179;font-size:13px}section{padding:17px 20px;border-bottom:1px solid #e6ebed}section:last-child{border:0}input{accent-color:#087958;vertical-align:middle}input[type=range]{width:100%;margin:10px 0 0}label{display:block;margin-top:13px;font-size:13px}output{font:13px monospace;color:#087958}#msg{font-size:13px;margin-top:8px;color:#57666f;overflow-wrap:anywhere}#msg.warn{color:#a35208}#msg.ok{color:#087958}#view{position:absolute;cursor:grab;user-select:none;box-shadow:0 2px 16px #34495712;background:repeating-conic-gradient(#fff 0 25%,#e1e6e8 0 50%) 0/20px 20px}#view>*{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#out svg{width:100%;height:100%}.wide{width:100%;margin-top:10px;padding:10px}#reset{border:0;padding:0;color:#087958;font-size:13px}select{padding:4px 8px}#zoom button{padding:3px 10px}#zoom{display:flex;gap:4px}#info{max-width:65%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:850px){main{grid-template-columns:1fr;margin:10px auto}#stage{min-height:52vh}header small{display:none}nav{padding:10px}.tabs button{padding:5px 8px}}
+:is(#kind,#palette) label{position:relative;margin:0;cursor:pointer}:is(#kind,#palette) input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:inherit}:is(#kind,#palette) span{display:block;padding:5px 12px;border-radius:8px;white-space:nowrap;color:#526067}:is(#kind,#palette) input:checked+span{background:white;box-shadow:0 1px 4px #10203021;color:#087958;font-weight:600}:is(#kind,#palette) input:focus-visible+span{outline:2px solid #087958}:is(#kind,#palette) input:disabled+span{opacity:.55}:is(#kind,#palette) input:disabled{cursor:default}:is(#kind,#palette) input:enabled:hover+span{color:#087958}
+#palette{display:none}#palette span{padding:5px 9px}
+.credit{display:block;text-align:right;margin-top:14px;font-size:12px;color:#68767d;letter-spacing:.2px}
+</style>
+<header><div class="row"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#087958"/><path d="M17 7v5m0 10v5M7 17h5m10 0h5M10 10l2 2m10 10 2 2m-14 0 2-2m10-10 2-2" stroke="white" stroke-width="3" stroke-linecap="round"/></svg><strong>MiniCode</strong>二维码与小程序码重绘</div><small class="green">●　离线版 v0.4　 /　 图片仅在本机处理</small></header>
+<main><article><nav><div class="tabs" id="tabs"><button>原图</button><button class="on">重绘</button><button>叠加核对</button></div><button id="openFile">＋ 导入图片</button></nav>
+<div id="stage"><div id="empty"><svg width="60" height="60" viewBox="0 0 60 60" fill="none" stroke="#087958" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="50" height="50" rx="15" fill="#e7f6ef" stroke="none"/><path d="M30 38V17m-9 9 9-9 9 9M16 35v5q0 4 4 4h20q4 0 4-4v-5"/></svg><h2>拖入二维码或微信小程序码</h2><p>支持 PNG、JPG、WebP，或直接按 Ctrl / ⌘ + V 粘贴</p><button class="primary" id="choose">选择本地图片</button><br><br><small>请保留完整的三个定位图形，尽量裁去周围的文字。</small></div>
+<div id="view" hidden><canvas id="orig"></canvas><div id="out"></div></div></div>
+<footer><span id="info">滚轮缩放 · 拖动平移 · 双击复位</span><div id="zoom"><button id="minus">−</button><button id="fit">适应</button><button id="plus">＋</button></div></footer></article>
+<aside><section><div class="row"><b>识别结果</b><div id="kind" class="tabs" role="radiogroup" aria-label="码图类型">
+<label><input type="radio" name="kind" id="mini" disabled><span>小程序</span></label>
+<label><input type="radio" name="kind" id="qr" disabled><span>二维码</span></label></div></div><div id="msg" role="status">导入图片后自动选择类型，可手动切换</div></section>
+<section><div class="row"><b>重绘设置</b><button id="reset">恢复默认</button></div>
+<label class="row">识别阈值偏移<output id="tv">0</output></label><input type="range" id="threshold" min="-80" max="80" value="0" aria-label="识别阈值偏移">
+<label class="row">码点粗细<output id="wv">100%</output></label><input type="range" id="weight" min="75" max="120" value="100" aria-label="码点粗细">
+<label class="row">中心图案<select id="logo"><option value="none">留空 · 纯矢量</option><option value="keep">保留原图 · 位图</option></select></label>
+<label><input type="checkbox" id="invert"> 浅色码点、深色底图</label>
+</section>
+<section><div class="row"><b>导出</b><div id="palette" class="tabs" role="radiogroup" aria-label="小程序码配色">
+<label><input type="radio" name="palette" id="standard" checked><span>默认颜色</span></label>
+<label><input type="radio" name="palette" id="custom"><span>重绘颜色</span></label></div></div>
+<label class="row">码点颜色<input type="color" id="ink" value="#000000"></label>
+<label class="row">PNG 边长<select id="size"><option>1024</option><option>2048</option><option selected>4096</option><option>8192</option></select></label>
+<label><input type="checkbox" id="alpha"> 透明背景</label>
+<button class="wide primary" id="svgBtn" disabled>导出 SVG 矢量图</button>
+<button class="wide" id="pngBtn" disabled>导出高清 PNG</button>
+<div style="margin-top:11px"><small>仅重绘可见图形，不解码。印刷前请用微信试扫，并确认打开的页面正确。</small></div><small class="credit">MiniCode v0.4　@;osmhko</small></section></aside></main>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), ctx=c=>c.getContext('2d'),canvas=(w,h=w)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+let forced='auto';
+let src,name0,model,mode=1,scale=1,dx=0,dy=0,start,serial=0;
+function blobs(a,W,H,t){
+ const q=new Int32Array(a.length),list=[];
+ for(let i=0;i<a.length;i++){
+  if(a[i]>=t)continue;
+  let n=1,x0=W,x1=0,y0=H,y1=0,sx=0,sy=0,xx=0,yy=0,xy=0;
+  q[0]=i;a[i]=255;
+  function add(j){if(a[j]<t){a[j]=255;q[n++]=j}}
+  for(let k=0;k<n;k++){
+   let j=q[k],x=j%W,y=j/W|0;
+   x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);
+   sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
+   if(x)add(j-1);if(x<W-1)add(j+1);add(j-W);add(j+W);
+  }
+  if(n<4)continue;
+  let x=sx/n,y=sy/n,A=xx/n-x*x,B=yy/n-y*y,F=xy/n-x*y,D=Math.hypot(A-B,2*F);
+  list.push({x:x+.5,y:y+.5,n,w:x1-x0+1,h:y1-y0+1,L:Math.sqrt(6*(A+B+D)+1),b:Math.sqrt(Math.max(0,6*(A+B-D))+1),ang:Math.atan2(2*F,A-B)/2});
+  if(list.length>30000)throw Error('画面杂点过多，请先裁切码图。')
+ }
+ return list
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function locate(list,W,H){
+ const candidates=list.filter(o=>o.w>Math.min(W,H)*.022&&o.w<Math.min(W,H)*.22&&Math.abs(o.w/o.h-1)<.16&&o.n/o.w/o.h>.17&&o.n/o.w/o.h<.6&&o.b/o.L>.81).sort((a,b)=>b.n-a.n).slice(0,60);
+ let best,score=1;
+ for(const a of candidates)for(const b of candidates){
+  let d=dist(a,b);if(d<4.6*a.w||d>8.3*a.w)continue;
+  for(const c of candidates){
+   let ex=b.x-a.x,ey=b.y-a.y,e=Math.hypot(c.x-a.x+ey,c.y-a.y-ex)/d;
+   if(e>.095)continue;
+   let s=e*5+Math.abs(a.w-b.w)/d+Math.abs(a.w-c.w)/d+Math.abs(a.w/d-.16);
+   if(s<score){score=s;best={a,b,c,d,angle:Math.atan2(ey,ex)}}
+  }
+ }
+ return best
+}
+// Locate nested squares. Check each candidate dimension against finder and timing modules.
+function readGrid(list,g,W,H,t){
+ const blocks=list.filter(o=>o.w>=5&&o.w<=Math.min(W,H)*.51&&o.b/o.L>.68).sort((a,b)=>b.n-a.n).slice(0,1500);
+ const rings=[];
+ for(const o of blocks){
+  let pitch=Math.sqrt(o.n/24);
+  if(pitch<2||o.n/o.w/o.h>.68)continue;
+  let core=blocks.find(v=>v.n/o.n>.19&&v.n/o.n<.62&&dist(v,o)<pitch*.5&&v.w/o.w>.29&&v.w/o.w<.56);
+  if(core)rings.push({...o,pitch});
+  if(rings.length===30)break;
+ }
+ let best=null,tries=0;
+ for(const a of rings)for(const b of rings)for(const c of rings){
+  let u=b.x-a.x,v=b.y-a.y,r=c.x-a.x,s=c.y-a.y,d=Math.hypot(u,v);
+  if(!d||Math.hypot(u-s,v+r)>.19*d||Math.abs(b.pitch/a.pitch-1)>.24||Math.abs(c.pitch/a.pitch-1)>.24)continue;
+  let estimate=7+(d+dist(a,c))*1.5/(a.pitch+b.pitch+c.pitch);
+  if(++tries>80)continue;
+  for(let n=21;n<=177;n+=4){
+   if(Math.abs(n-estimate)>Math.max(4,.17*estimate))continue;
+   let xx=u/(n-7),xy=v/(n-7),yx=r/(n-7),yy=s/(n-7);
+   function sample(i,j){
+    let x=Math.floor(a.x+(i-3)*xx+(j-3)*yx),y=Math.floor(a.y+(i-3)*xy+(j-3)*yy);
+    return x<0||y<0||x>=W||y>=H?255:g[y*W+x]
+   }
+   let misses=0,clock=0;
+   for(let [x,y] of [[3,3],[n-4,3],[3,n-4]])for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)
+    misses+=((sample(x+i,y+j)<t)!==(Math.max(Math.abs(i),Math.abs(j))!==2));
+   for(let i=8;i<n-8;i++)clock+=((sample(i,6)<t)!==(i%2===0))+((sample(6,i)<t)!==(i%2===0));
+   let score=misses/147+clock/(2*(n-16))+.03*Math.abs(estimate-n)/n;
+   if(misses<=11&&clock<=.35*(n-16)&&(!best||best.score>score))best={a,n,xx,xy,yx,yy,sample,score};
+  }
+ }
+ if(!best)return null;
+ let {a,n,xx,xy,yx,yy,sample}=best,path='',bad=0;
+ for(let y=0;y<n;y++){
+  let start=-1;
+  for(let x=0;x<=n;x++){
+   let dark=false;
+   if(x<n){
+    let val=0;
+    for(let i of [-.19,0,.19])for(let j of [-.19,0,.19])val+=sample(x+i,y+j);
+    dark=val<9*t;
+    if(Math.abs(val/9-t)<18)bad++;
+    let edge=Math.min(x,n-1-x),bottom=Math.min(y,n-1-y);
+    if(edge<8&&bottom<8&&(x<8||y<8)){
+     let radius=Math.max(Math.abs(edge-3),Math.abs(bottom-3));
+     dark=radius===3||radius<2
+    }
+   }
+   if(dark&&start<0)start=x;
+   if(!dark&&start>=0){path+='M'+(start+4)+' '+(y+4)+'h'+(x-start)+'v1H'+(start+4)+'Z';start=-1}
+  }
+ }
+ let can=$('orig');can.width=can.height=1200;
+ let z=ctx(can),k=1200/(n+8),det=xx*yy-xy*yx;
+ z.translate(7.5*k,7.5*k);z.transform(yy*k/det,-xy*k/det,-yx*k/det,xx*k/det,0,0);z.translate(-a.x,-a.y);z.drawImage(src,0,0);
+ return {qr:true,n,path,bad,t,dots:[]}
+}
+
+function analyze(){
+ let W=src.width,H=src.height,p=ctx(src).getImageData(0,0,W,H).data,g=new Uint8Array(W*H),hist=new Int32Array(256);
+ for(let i=0;i<g.length;i++){
+  let j=i*4,v=(p[j]*54+p[j+1]*183+p[j+2]*19)>>8;
+  hist[g[i]=$('invert').checked?255-v:v]++
+ }
+ function quant(f){let n=g.length*f;for(let i=0;i<256;i++)if((n-=hist[i])<=0)return i;return 255}
+ let t=Math.max(1,Math.min(254,Math.round((quant(.025)+quant(.88))/2)+Number($('threshold').value)));
+ let list=blobs(g.slice(),W,H,t);
+ if(forced!=='mini'){
+  let qr=readGrid(list,g,W,H,t);
+  if(qr)return qr;
+  if(forced==='qr')throw Error('无法确认方格尺寸，请裁去多余背景或调整阈值。')
+ }
+ let loc=locate(list,W,H);
+ if(loc&&[loc.a,loc.b,loc.c].some(o=>list.some(v=>v.n>o.n*.19&&v.n<o.n*.62&&dist(o,v)<o.w*.08)))throw Error('定位图形与小程序码不符，请确认类型或调整阈值。');
+ if(!loc)throw Error('未找到可靠的定位图形。请裁去无关背景、调整阈值，或勾选浅色码点。');
+ let {a,b,c,d,angle}=loc,cx=(b.x+c.x)/2,cy=(b.y+c.y)/2,k=460/d;
+ let can=$('orig');can.width=can.height=1200;let z=ctx(can);z.translate(600,600);z.scale(k*4/3,k*4/3);z.rotate(-angle);z.drawImage(src,-cx,-cy);
+ let dots=[],bad=0;
+ for(let o of list){
+  let u=(o.x-cx)*k,v=(o.y-cy)*k,x=u*Math.cos(angle)+v*Math.sin(angle),y=v*Math.cos(angle)-u*Math.sin(angle);
+  let r=Math.hypot(x,y),L=o.L*k,B=o.b*k;
+  if(r<182||r>386||Math.hypot(x-235,y-235)<78||[a,b,c].some(h=>dist(o,h)*k<39)||o.n*k*k<36)continue;
+  let ang=Math.atan2(y,x),dot=L/B<1.53;
+  if(B>22||B<6||L>205||(!dot&&Math.abs(Math.sin(o.ang-angle-ang))>.34))bad++;
+  if(B>28||B<5||L>220)continue;
+  dots.push({x:x+450,y:y+450,ang,span:dot?0:Math.max(9,Math.round(L/14.6-1)*14.6)})
+ }
+ if(dots.length<40)throw Error('可用码点太少，请更换图片或调整阈值。');
+ let logo=canvas(480),lc=ctx(logo);lc.beginPath();lc.arc(240,240,240,0,Math.PI*2);lc.clip();lc.drawImage(can,360,360,480,480,0,0,480,480);
+ return {dots,bad,logo:logo.toDataURL(),t}
+}
+const fmt=v=>Number(v.toFixed(3));
+function vector(overlay=false){
+ let standard=!model.qr&&!$('custom').checked&&!overlay;
+ let color=overlay?'#ff2850':standard?'#000000':$('ink').value,w=$('weight').value/100;
+ if(model.qr){
+  let d=model.n+8;
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 '+d+' '+d+'">'+(overlay||$('alpha').checked?'':'<rect width="100%" height="100%" fill="white"/>')+'<path shape-rendering="crispEdges" fill="'+color+'" d="'+model.path+'"/></svg>'
+ }
+ let s='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="900" viewBox="0 0 900 900">';
+ if(!overlay&&!$('alpha').checked)s+='<rect width="900" height="900" fill="white"/>';
+ s+='<g fill="'+color+'">';
+ for(let {x,y,ang,span} of model.dots){
+  if(!span)s+='<circle cx="'+fmt(x)+'" cy="'+fmt(y)+'" r="'+fmt(6.55*w)+'"/>';
+  else{
+   let h=span+14.5*w;
+   s+='<rect transform="translate('+fmt(x)+' '+fmt(y)+') rotate('+fmt(ang*180/Math.PI)+')" x="'+fmt(-h/2)+'" y="'+fmt(-7.25*w)+'" width="'+fmt(h)+'" height="'+fmt(14.5*w)+'" rx="'+fmt(7.25*w)+'"/>'
+  }
+ }
+ for(let [x,y] of [[220,220],[680,220],[220,680]])s+='<circle cx="'+x+'" cy="'+y+'" r="31.6" fill="none" stroke="'+color+'" stroke-width="9.8"/><circle cx="'+x+'" cy="'+y+'" r="6.5"/>';
+ s+='<path fill="'+(standard?'#57BE6A':color)+'" fill-rule="evenodd" d="M611.5 685a73.5 73.5 0 1 0 147 0a73.5 73.5 0 1 0 -147 0Z M655 678C622 684 630 730 662 730C680 730 692 719 692 702V666C692 649 721 649 721 665C721 672 716 675 710 677C700 680 704 694 714 691C748 682 739 639 707 639C690 639 678 650 678 666V702C678 720 648 720 648 705C648 697 652 694 658 692C668 689 665 676 655 678Z"/></g>';
+ if(!overlay&&$('logo').value==='keep')s+='<image x="270" y="270" width="360" height="360" xlink:href="'+model.logo+'"/>';
+ return s+'</svg>'
+}
+function showStatus(msg,warn=true){$('msg').textContent=msg;$('msg').className=warn?'warn':'ok'}
+function draw(){
+ let selected=forced==='auto'?(model?(model.qr?'qr':'mini'):''):forced;
+ for(const id of ['mini','qr']){
+  $(id).disabled=!src;
+  $(id).checked=id===selected;
+ }
+ $('palette').style.display=selected==='mini'?'flex':'none';
+
+ let square=model?.qr||forced==='qr';
+ $('wv').parentElement.style.display=square?'none':'flex';
+ $('weight').style.display=square?'none':'block';
+ $('logo').parentElement.style.display=square?'none':'flex';
+ $('wv').textContent=$('weight').value+'%';$('tv').textContent=$('threshold').value;
+ $('svgBtn').disabled=$('pngBtn').disabled=!model;
+ $('svgBtn').textContent=!square&&$('logo').value==='keep'?'导出 SVG（含中心位图）':'导出 SVG 矢量图';
+ $('orig').style.visibility=mode===1&&model?'hidden':'visible';
+ $('out').style.opacity=mode===2?.58:1;
+ $('out').innerHTML=model&&mode?vector(mode===2):'';
+ [...$('tabs').children].forEach((e,i)=>e.classList.toggle('on',mode===i));
+ if(model){
+ let {dots,bad,t}=model,notice=[];
+ if(model.qr){
+  let n=model.n;
+  showStatus('普通二维码 · '+n+' × '+n+' 格 · 四周留白 4 格。'+(bad?bad+' 格接近阈值，建议叠加核对。':'')+(mode===2?'红色为重绘结果。':'')+($('alpha').checked?'请保持浅色净空。':'')+'按原图采样，含标志的码请试扫。',!!bad);
+  return
+ }
+ if(bad)notice.push(bad+' 处形状异常，请叠加核对');
+ if(mode===2)notice.push('红色为重绘图形，黑色为原图深色区域');
+ if($('alpha').checked)notice.push('请置于高对比度纯色背景上');
+ showStatus('3 个定位环 · '+dots.length+' 个码点及线段 · 阈值 '+t+'。'+notice.join('。'),!!bad)
+ }
+}
+function update(){
+ if(!src)return;
+ model=null;try{model=analyze()}catch(e){showStatus(e.message);let c=$('orig');c.width=src.width;c.height=src.height;ctx(c).drawImage(src,0,0)}
+ draw();place()
+}
+function place(){
+ let r=$('stage').getBoundingClientRect(),c=$('orig'),s=scale*Math.min((r.width-36)/c.width,(r.height-36)/c.height);
+ Object.assign($('view').style,{width:c.width*s+'px',height:c.height*s+'px',transform:'translate('+dx+'px,'+dy+'px)'});
+ $('fit').textContent=scale===1?'适应':Math.round(scale*100)+'%'
+}
+function resetView(){dx=dy=0;scale=1;place()}
+function zoomBy(f){let prev=scale;scale=Math.max(.6,Math.min(12,scale*f));dx*=scale/prev;dy*=scale/prev;place()}
+$('fit').onclick=$('stage').ondblclick=resetView;$('minus').onclick=()=>zoomBy(.8);$('plus').onclick=()=>zoomBy(1.25);
+$('stage').onwheel=e=>{if(src){e.preventDefault();zoomBy(e.deltaY>0?.85:1/.85)}};
+$('view').onpointerdown=e=>{start=[e.clientX-dx,e.clientY-dy];$('view').setPointerCapture(e.pointerId)};
+$('view').onpointermove=e=>{if(start){dx=e.clientX-start[0];dy=e.clientY-start[1];place()}};
+$('view').onlostpointercapture=()=>start=null;
+new ResizeObserver(place).observe($('stage'));
+[...$('tabs').children].forEach((e,i)=>e.onclick=()=>{mode=i;draw()});
+$('kind').onchange=e=>{
+ if(!src||!e.target.checked)return;
+ forced=e.target.id;
+ update();
+};
+$('threshold').oninput=$('invert').onchange=()=>{draw();update()};
+function selectCustomInk(){
+ if(forced==='mini'||(model&&!model.qr)){
+  $('custom').checked=true;
+ }
+ draw()
+}
+$('ink').onclick=$('ink').oninput=$('ink').onchange=selectCustomInk;
+for(let id of ['weight','logo','alpha','standard','custom'])$(id).oninput=draw;
+function reset(){ $('custom').checked=false;$('standard').checked=true;$('threshold').value=0;$('weight').value=100;$('invert').checked=false;$('logo').value='none';$('ink').value='#000000';$('alpha').checked=false;mode=1;resetView();draw()}
+$('reset').onclick=()=>{forced='auto';reset();update()};
+async function load(f){
+ if(!f)return;
+ let id=++serial;forced='auto';src=model=null;draw();$('view').hidden=true;$('empty').hidden=false;
+ const url=URL.createObjectURL(f);
+ try{
+  let im=new Image;im.src=url;await im.decode();if(id!==serial)return;
+  let w=im.naturalWidth,h=im.naturalHeight,s=Math.min(2600/Math.max(w,h),Math.max(1,1100/Math.min(w,h)));
+  if(!w||!h||/svg/i.test(f.type))throw Error();
+  src=canvas(Math.round(w*s),Math.round(h*s));let c=ctx(src);c.fillStyle='#fff';c.fillRect(0,0,src.width,src.height);c.drawImage(im,0,0,src.width,src.height);
+  name0=f.name.replace(/\.[^.]+$/,'')+'-重绘';$('info').textContent=f.name+' · '+w+' × '+h+'　滚轮缩放 / 拖动平移';
+  $('empty').hidden=true;$('view').hidden=false;reset();update()
+ }catch(e){if(id===serial)showStatus('无法读取图片，请使用 PNG、JPG 或 WebP。')}
+ finally{URL.revokeObjectURL(url)}
+}
+$('openFile').onclick=$('choose').onclick=()=>$('file').click();
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+document.onpaste=e=>{let f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();load(f)}};
+document.ondragover=e=>{e.preventDefault();$('stage').classList.add('drag')};
+document.ondragleave=()=>$('stage').classList.remove('drag');
+document.ondrop=e=>{e.preventDefault();document.ondragleave();load(e.dataTransfer.files[0])};
+function save(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+const svgBlob=()=>new Blob([vector()],{type:'image/svg+xml;charset=utf-8'});
+$('svgBtn').onclick=()=>save(svgBlob(),name0+'.svg');
+$('pngBtn').onclick=async()=>{
+ let url=URL.createObjectURL(svgBlob()),n=+$('size').value,file=name0+'-'+n+'.png';
+ try{
+  let im=new Image;im.src=url;await im.decode();let c=canvas(n);ctx(c).drawImage(im,0,0,n,n);
+  let b=await new Promise(r=>c.toBlob(r));if(!b)throw Error();save(b,file)
+ }catch(e){showStatus('导出失败，请降低 PNG 尺寸后重试。')}finally{URL.revokeObjectURL(url)}
+};
+</script></html>
