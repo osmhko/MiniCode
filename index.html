@@ -20,6 +20,8 @@
 <section><div class="row"><b>重绘设置</b><button id="reset">恢复默认</button></div>
 <label class="row">识别阈值偏移<output id="tv">0</output></label><input type="range" id="threshold" min="-80" max="80" value="0" aria-label="识别阈值偏移">
 <label class="row">码点粗细<output id="wv">100%</output></label><input type="range" id="weight" min="75" max="120" value="100" aria-label="码点粗细">
+<label class="row" style="display:none">中心留白<select id="qrCenter"><option value="auto">自动识别</option><option value="off">不留空</option><option value="manual">手动设置</option></select></label>
+<label id="blankRow" style="display:none">留白边长　<output id="blankValue"></output><input type="range" id="blankSize" min="3" max="15" step="2" value="7"></label>
 <label class="row">中心图案<select id="logo"><option value="none">留空 · 纯矢量</option><option value="keep">保留原图 · 位图</option></select></label>
 <label><input type="checkbox" id="invert"> 浅色码点、深色底图</label>
 </section>
@@ -74,6 +76,41 @@ function locate(list,W,H){
  return best
 }
 // Locate nested squares. Check each candidate dimension against finder and timing modules.
+// Require an uninterrupted light border and non-module artwork inside it.
+function logoSquare(n,sample){
+ const mid=(n-1)/2;
+ let black=0,white=0;
+ for(let i=0;i<5;i++){black+=sample(i+1,0);white+=sample(i+1,1)}
+ black/=5;white/=5;
+ if(white-black<55)return 0;
+ const tone=(x,y)=>(sample(mid+x,mid+y)-black)/(white-black);
+ for(let r=Math.floor((Math.min(n*.36,n-16)-1)/2);r>=2;r--){
+  let gaps=0,outer=0;
+  for(let k=-r;k<=r;k++){
+   for(let sign of [-1,1]){
+    for(let d of [-.18,0,.18]){
+     if(tone(sign*(r+d),k)<.72)gaps++;
+     if(tone(k,sign*(r+d))<.72)gaps++;
+    }
+    if(tone(sign*(r+1.25),k)<.5)outer++;
+    if(tone(k,sign*(r+1.25))<.5)outer++;
+   }
+  }
+  if(gaps||outer<r)continue;
+  let mixed=0,ink=0;
+  for(let y=1-r;y<r;y++)for(let x=1-r;x<r;x++){
+   let sum=0,min=1,max=0;
+   for(let i of [-.24,0,.24])for(let j of [-.24,0,.24]){
+    let v=tone(x+i,y+j);sum+=v;min=Math.min(min,v);max=Math.max(max,v)
+   }
+   let mean=sum/9;
+   if(mean<.8)ink++;
+   if((mean>.17&&mean<.83)||max-min>.48)mixed++;
+  }
+  if(ink>=2&&mixed>=Math.max(3,r))return 2*r+1
+ }
+ return 0
+}
 function readGrid(list,g,W,H,t){
  const blocks=list.filter(o=>o.w>=5&&o.w<=Math.min(W,H)*.51&&o.b/o.L>.68).sort((a,b)=>b.n-a.n).slice(0,1500);
  const rings=[];
@@ -107,11 +144,15 @@ function readGrid(list,g,W,H,t){
  }
  if(!best)return null;
  let {a,n,xx,xy,yx,yy,sample}=best,path='',bad=0;
+ const detected=logoSquare(n,sample), centerMode=$('qrCenter').value;
+ const limit=Math.min(n-16,2*Math.floor(n*.2)+1);
+ const blank=centerMode==='off'?0:centerMode==='manual'?Math.min(limit,+$('blankSize').value):detected;
+ const margin=(n-blank)/2;
  for(let y=0;y<n;y++){
   let start=-1;
   for(let x=0;x<=n;x++){
    let dark=false;
-   if(x<n){
+   if(x<n&&!(x>=margin&&x<n-margin&&y>=margin&&y<n-margin)){
     let val=0;
     for(let i of [-.19,0,.19])for(let j of [-.19,0,.19])val+=sample(x+i,y+j);
     dark=val<9*t;
@@ -129,7 +170,7 @@ function readGrid(list,g,W,H,t){
  let can=$('orig');can.width=can.height=1200;
  let z=ctx(can),k=1200/(n+8),det=xx*yy-xy*yx;
  z.translate(7.5*k,7.5*k);z.transform(yy*k/det,-xy*k/det,-yx*k/det,xx*k/det,0,0);z.translate(-a.x,-a.y);z.drawImage(src,0,0);
- return {qr:true,n,path,bad,t,dots:[]}
+ return {qr:true,n,blank,detected,limit,path,bad,t,dots:[]}
 }
 
 function analyze(){
@@ -201,6 +242,12 @@ function draw(){
  let square=model?.qr||forced==='qr';
  $('wv').parentElement.style.display=square?'none':'flex';
  $('weight').style.display=square?'none':'block';
+ $('qrCenter').parentElement.style.display=square?'flex':'none';
+ $('blankRow').style.display=square&&$('qrCenter').value==='manual'?'block':'none';
+ if(model?.qr){
+  $('blankSize').max=model.limit;
+  $('blankValue').textContent=model.blank+' × '+model.blank+' 格';
+ }
  $('logo').parentElement.style.display=square?'none':'flex';
  $('wv').textContent=$('weight').value+'%';$('tv').textContent=$('threshold').value;
  $('svgBtn').disabled=$('pngBtn').disabled=!model;
@@ -213,7 +260,7 @@ function draw(){
  let {dots,bad,t}=model,notice=[];
  if(model.qr){
   let n=model.n;
-  showStatus('普通二维码 · '+n+' × '+n+' 格 · 四周留白 4 格。'+(bad?bad+' 格接近阈值，建议叠加核对。':'')+($('alpha').checked?'请保持浅色净空。':'')+'按原图采样，含标志的码请试扫。',!!bad);
+  showStatus('普通二维码 · '+n+' × '+n+' 格 · 四周留白 4 格。'+(bad?bad+' 格接近阈值，建议叠加核对。':'')+($('alpha').checked?'请保持浅色净空。':'')+(model.blank?'中心已留空 '+model.blank+' × '+model.blank+' 格，请叠加核对。':''),!!bad);
   return
  }
  if(bad)notice.push(bad+' 处形状异常，请叠加核对');
@@ -254,7 +301,12 @@ function selectCustomInk(){
 }
 $('ink').onclick=$('ink').oninput=$('ink').onchange=selectCustomInk;
 for(let id of ['weight','logo','alpha','standard','custom'])$(id).oninput=draw;
-function reset(){ $('custom').checked=false;$('standard').checked=true;$('threshold').value=0;$('weight').value=100;$('invert').checked=false;$('logo').value='none';$('ink').value='#000000';$('alpha').checked=false;mode=1;resetView();draw()}
+$('qrCenter').onchange=()=>{
+ if($('qrCenter').value==='manual'&&model?.qr)$('blankSize').value=model.detected||Math.max(3,2*Math.floor(model.n*.1)+1);
+ update()
+};
+$('blankSize').oninput=update;
+function reset(){ $('qrCenter').value='auto';$('blankSize').value=7; $('custom').checked=false;$('standard').checked=true;$('threshold').value=0;$('weight').value=100;$('invert').checked=false;$('logo').value='none';$('ink').value='#000000';$('alpha').checked=false;mode=1;resetView();draw()}
 $('reset').onclick=()=>{forced='auto';reset();update()};
 async function load(f){
  if(!f)return;
